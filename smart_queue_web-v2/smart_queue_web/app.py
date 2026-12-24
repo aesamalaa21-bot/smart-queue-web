@@ -166,8 +166,8 @@ def student_dashboard():
         "SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 5",
         (session["user_id"],)
     ).fetchall()
-    conn.close()
     all_for_status = conn.execute("SELECT * FROM doctor_schedules").fetchall()
+    conn.close()
     doctor_status = get_doctor_live_status(all_for_status)
     today_ar = ARABIC_DAYS[datetime.now().weekday()]
     now_time = datetime.now().strftime("%H:%M")
