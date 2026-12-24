@@ -2,6 +2,10 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date
 import uuid
+import smtplib
+import threading
+import os
+from email.message import EmailMessage
 
 from database import get_db, init_db
 from ai_model import predictor
@@ -13,6 +17,34 @@ app.secret_key = "smart_queue_secret_key_change_in_prod"
 ENFORCE_HOURS = False
 OPEN_HOUR = 9
 CLOSE_HOUR = 14
+
+# --- إعدادات إرسال الإيميل الفعلي (Gmail SMTP) ---
+EMAIL_ENABLED = True  # خليها False لو عايز توقف الإرسال مؤقتاً
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 465
+SENDER_EMAIL = os.environ.get("QUEUE_SENDER_EMAIL", "aesamalaa21@gmail.com")
+SENDER_APP_PASSWORD = os.environ.get("QUEUE_APP_PASSWORD", "qxgvstcqzghblcgx")
+
+def _send_email_worker(to_email, subject, body):
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = f"Smart Queue System <{SENDER_EMAIL}>"
+        msg["To"] = to_email
+        msg.set_content(body)
+
+        with smtplib.SMTP_SSL(SMTP_SERVER, SMTP_PORT, timeout=10) as smtp:
+            smtp.login(SENDER_EMAIL, SENDER_APP_PASSWORD)
+            smtp.send_message(msg)
+        print(f"[EMAIL SENT] To: {to_email} | Subject: {subject}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] To: {to_email} | Error: {e}")
+
+def send_email_async(to_email, subject, body):
+    if not EMAIL_ENABLED or not to_email:
+        return
+    t = threading.Thread(target=_send_email_worker, args=(to_email, subject, body), daemon=True)
+    t.start()
 
 def is_office_time_open():
     if not ENFORCE_HOURS:
@@ -63,11 +95,20 @@ def require_role(*roles):
         return False
     return True
 
-def add_notification(conn, user_id, message):
+def add_notification(conn, user_id, message, subject="إشعار من نظام الطابور الذكي - Smart Queue"):
     conn.execute(
         "INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)",
         (user_id, message, datetime.now().strftime("%Y-%m-%d %H:%M"))
     )
+    user = conn.execute("SELECT name, email FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user and user["email"]:
+        body = (
+            f"مرحباً {user['name']}،\n\n"
+            f"{message}\n\n"
+            f"الوقت: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n"
+            f"— نظام الطابور الذكي (Smart Queue)"
+        )
+        send_email_async(user["email"], subject, body)
 
 def retrain_ai_from_db(conn):
     rows = conn.execute("SELECT * FROM queue_logs").fetchall()
