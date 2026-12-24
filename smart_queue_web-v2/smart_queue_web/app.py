@@ -14,7 +14,7 @@ app = Flask(__name__)
 app.secret_key = "smart_queue_secret_key_change_in_prod"
 
 # خليها False لو هتعرض المشروع بالليل بره مواعيد العمل (9 ص - 2 م)
-ENFORCE_HOURS = False
+ENFORCE_HOURS = True
 OPEN_HOUR = 9
 CLOSE_HOUR = 14
 
