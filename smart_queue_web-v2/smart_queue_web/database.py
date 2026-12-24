@@ -214,6 +214,7 @@ def init_db():
                 ("ADM001", "المدير العام (Admin)", "admin@ai.menofia.edu.eg", "01000000007", pw, "admin", None, 0),
                 ("DOC003", "أ.د/ أحمد كفافي", "kafafy@ai.menofia.edu.eg", "01000000008", pw, "doctor", None, 0),
                 ("DOC004", "أ.د/ أسامة عبد الرؤوف", "osama@ai.menofia.edu.eg", "01000000009", pw, "doctor", None, 0),
+                ("DOC005", "أ.د/ مينا إبراهيم", "mina@ai.menofia.edu.eg", "01000000010", pw, "doctor", None, 0),
             ]
         )
 
