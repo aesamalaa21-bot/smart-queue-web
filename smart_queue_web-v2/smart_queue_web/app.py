@@ -19,12 +19,28 @@ ENFORCE_HOURS = True
 OPEN_HOUR = 9
 CLOSE_HOUR = 14
 
+# --- قراءة المتغيرات السرية من ملف خارج الكود ---
+# الملف ده مش بيتحفظ في git، وفيه QUEUE_APP_PASSWORD ولو حبيت QUEUE_SENDER_EMAIL
+ENV_FILE = os.path.expanduser("~/.smartqueue_env")
+if os.path.exists(ENV_FILE):
+    try:
+        with open(ENV_FILE, encoding="utf-8") as _f:
+            for _line in _f:
+                _line = _line.strip()
+                if not _line or _line.startswith("#") or "=" not in _line:
+                    continue
+                _k, _v = _line.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+    except Exception as _e:
+        print(f"[ENV ERROR] {_e}")
+
 # --- إعدادات إرسال الإيميل الفعلي (Gmail SMTP) ---
-EMAIL_ENABLED = True  # خليها False لو عايز توقف الإرسال مؤقتاً
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 465
 SENDER_EMAIL = os.environ.get("QUEUE_SENDER_EMAIL", "aesamalaa21@gmail.com")
-SENDER_APP_PASSWORD = os.environ.get("QUEUE_APP_PASSWORD", "qxgvstcqzghblcgx")
+SENDER_APP_PASSWORD = os.environ.get("QUEUE_APP_PASSWORD", "")
+# الإرسال بيشتغل تلقائياً لو فيه باسورد، وبيتقفل لو مفيش
+EMAIL_ENABLED = bool(SENDER_APP_PASSWORD)
 
 def _send_email_worker(to_email, subject, body):
     try:
