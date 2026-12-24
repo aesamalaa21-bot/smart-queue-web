@@ -3,12 +3,14 @@
 <h4>إدارة مواعيدي (دكتور / معيد)</h4>
 <div class="card p-3 mb-3">
   <form method="POST" class="row g-2">
-    <div class="col-md-3"><input type="date" name="slot_date" class="form-control" required></div>
+    <div class="col-md-3"><input type="date" name="slot_date" class="form-control" required min="{{ today_str }}"></div>
     <div class="col-md-3"><input type="time" name="start_time" class="form-control" required></div>
     <div class="col-md-3"><input type="time" name="end_time" class="form-control" required></div>
     <div class="col-md-3"><button class="btn btn-primary w-100">إضافة موعد</button></div>
   </form>
+  <small class="text-muted mt-2">المواعيد متاحة من السبت للأربعاء. مينفعش تضيف موعد في تاريخ قديم، ولا وقت نهايته قبل بدايته، ولا موعد متعارض مع موعد تاني عندك.</small>
 </div>
+<div class="table-responsive">
 <table class="table table-striped bg-white rounded">
   <thead><tr><th>التاريخ</th><th>من</th><th>إلى</th><th>الحالة</th><th>الطالب</th><th>إجراء</th></tr></thead>
   <tbody>
@@ -27,4 +29,5 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

@@ -1,6 +1,7 @@
 import sqlite3
 from werkzeug.security import generate_password_hash
-from datetime import date, timedelta
+from datetime import timedelta
+from local_time import today_local
 
 DB_NAME = "smart_queue.db"
 
@@ -32,7 +33,7 @@ def generate_auto_slots(conn, days_ahead=7, slot_minutes=30):
     work_start_min = 9 * 60   # 09:00
     work_end_min = 16 * 60    # 16:00
 
-    today = date.today()
+    today = today_local()
     for d in range(days_ahead):
         target_date = today + timedelta(days=d)
         day_ar = ARABIC_DAYS[target_date.weekday()]

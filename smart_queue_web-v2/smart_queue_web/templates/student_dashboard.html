@@ -10,7 +10,7 @@
 </div>
 
 {% if not is_open %}
-  <div class="alert alert-warning">المكاتب مغلقة حالياً (مواعيد العمل 9 ص - 2 م).</div>
+  <div class="alert alert-warning">المكاتب مغلقة حالياً (مواعيد العمل {{ hours_text }} بتوقيت القاهرة).</div>
 {% endif %}
 
 <div class="row g-3 mb-4">
@@ -43,6 +43,7 @@
       </div>
     {% endif %}
   {% endif %}
+  <div class="table-responsive">
   <table class="table table-sm table-striped">
     <thead><tr><th>الاسم</th><th>الحالة الآن</th><th>اليوم</th><th>من</th><th>إلى</th><th>المادة</th><th>المكان</th></tr></thead>
     <tbody>
@@ -52,7 +53,7 @@
         <td>{{ s.name }}</td>
         <td>
           {% if st %}
-            <span class="badge bg-{{ st.badge }}">{{ "في محاضرة" if st.state == "busy" else "متاح" }}</span>
+            <span class="badge bg-{{ st.badge }}">{{ "في محاضرة" if st.state == "busy" else ("متاح" if st.state == "free" else "خارج اليوم الدراسي") }}</span>
           {% endif %}
         </td>
         <td>{{ s.day_name }}</td>
@@ -64,6 +65,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <div class="card p-3">

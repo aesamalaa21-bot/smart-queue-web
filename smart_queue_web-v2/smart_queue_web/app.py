@@ -9,6 +9,7 @@ from email.message import EmailMessage
 
 from database import get_db, init_db
 from ai_model import predictor
+from local_time import now_local, today_local
 
 app = Flask(__name__)
 app.secret_key = "smart_queue_secret_key_change_in_prod"
@@ -47,10 +48,16 @@ def send_email_async(to_email, subject, body):
     t.start()
 
 def is_office_time_open():
+    """ساعات العمل بتوقيت القاهرة (مش توقيت السيرفر UTC)."""
     if not ENFORCE_HOURS:
         return True
-    now_h = datetime.now().hour
+    now_h = now_local().hour
     return OPEN_HOUR <= now_h < CLOSE_HOUR
+
+
+def hours_text():
+    """نص مواعيد العمل الرسمية للعرض في الصفحات."""
+    return f"{OPEN_HOUR:02d}:00 - {CLOSE_HOUR:02d}:00"
 
 
 ARABIC_DAYS = {
@@ -65,7 +72,7 @@ ARABIC_DAYS = {
 
 def get_doctor_live_status(schedules):
     """Return a dict mapping doctor name -> live status info based on current day and time."""
-    now = datetime.now()
+    now = now_local()
     today_ar = ARABIC_DAYS[now.weekday()]
     now_hhmm = now.strftime("%H:%M")
 
@@ -74,9 +81,16 @@ def get_doctor_live_status(schedules):
     for s in schedules:
         by_doc.setdefault(s["name"], []).append(s)
 
+    # برّه اليوم الدراسي مفيش محاضرات أصلاً، فقول "متاح" يبقى كلام مضلل
+    day_start, day_end = "09:00", "16:20"
+    outside_day = not (day_start <= now_hhmm <= day_end)
+
     live_status = {}
     for name, items in by_doc.items():
-        status = {"state": "free", "label": "متاح حالياً (لا توجد محاضرة الآن)", "badge": "success"}
+        if outside_day:
+            status = {"state": "off", "label": "خارج ساعات اليوم الدراسي", "badge": "secondary"}
+        else:
+            status = {"state": "free", "label": "متاح حالياً (لا توجد محاضرة الآن)", "badge": "success"}
         for s in items:
             if s["day_name"] == today_ar and s["start_time"] <= now_hhmm < s["end_time"]:
                 status = {
@@ -88,6 +102,42 @@ def get_doctor_live_status(schedules):
         live_status[name] = status
     return live_status
 
+CLOSED_DAYS = ("الخميس", "الجمعة")
+
+
+def validate_new_slot(conn, doctor_id, slot_date, start_time, end_time):
+    """فحص موعد جديد قبل إضافته. بترجّع رسالة الخطأ بالعربي، أو None لو الموعد سليم."""
+    try:
+        d = date.fromisoformat(slot_date)
+    except (ValueError, TypeError):
+        return "تاريخ الموعد غير صحيح."
+
+    if d < today_local():
+        return "مينفعش تضيف موعد في تاريخ قديم، اختار تاريخ النهاردة أو بعده."
+
+    day_ar = ARABIC_DAYS[d.weekday()]
+    if day_ar in CLOSED_DAYS:
+        return f"مينفعش تضيف موعد يوم {day_ar}، الكلية مقفولة الخميس والجمعة."
+
+    if start_time >= end_time:
+        return "وقت النهاية لازم يكون بعد وقت البداية."
+
+    now = now_local()
+    if d == now.date() and end_time <= now.strftime("%H:%M"):
+        return "الوقت ده عدّى خلاص، اختار ميعاد لسه جاي."
+
+    clash = conn.execute(
+        """SELECT start_time, end_time FROM appointment_slots
+           WHERE doctor_id = ? AND slot_date = ?
+             AND start_time < ? AND end_time > ?""",
+        (doctor_id, slot_date, end_time, start_time)
+    ).fetchone()
+    if clash:
+        return f"عندك موعد تاني في نفس الوقت ({clash['start_time']} - {clash['end_time']})، اختار وقت مختلف."
+
+    return None
+
+
 def require_role(*roles):
     if "user_id" not in session:
         return False
@@ -98,14 +148,14 @@ def require_role(*roles):
 def add_notification(conn, user_id, message, subject="إشعار من نظام الطابور الذكي - Smart Queue"):
     conn.execute(
         "INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)",
-        (user_id, message, datetime.now().strftime("%Y-%m-%d %H:%M"))
+        (user_id, message, now_local().strftime("%Y-%m-%d %H:%M"))
     )
     user = conn.execute("SELECT name, email FROM users WHERE id = ?", (user_id,)).fetchone()
     if user and user["email"]:
         body = (
             f"مرحباً {user['name']}،\n\n"
             f"{message}\n\n"
-            f"الوقت: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n"
+            f"الوقت: {now_local().strftime('%Y-%m-%d %H:%M')}\n"
             f"— نظام الطابور الذكي (Smart Queue)"
         )
         send_email_async(user["email"], subject, body)
@@ -191,12 +241,12 @@ def student_dashboard():
             """SELECT COUNT(*) FROM queue_tickets t
                JOIN services s ON t.service_id = s.id
                WHERE s.office_id = ? AND t.status = 'Waiting' AND t.ticket_date = ?""",
-            (o["id"], date.today().isoformat())
+            (o["id"], today_local().isoformat())
         ).fetchone()[0]
         office_data.append({"office": o, "waiting": cnt})
 
     # فلترة جداول الدكاترة والمعيدين على اليوم الحالي فقط
-    today_ar = ARABIC_DAYS[datetime.now().weekday()]
+    today_ar = ARABIC_DAYS[now_local().weekday()]
     q = request.args.get("doctor_q", "").strip()
     if q:
         schedules = conn.execute(
@@ -216,7 +266,7 @@ def student_dashboard():
     all_for_status = conn.execute("SELECT * FROM doctor_schedules").fetchall()
     conn.close()
     doctor_status = get_doctor_live_status(all_for_status)
-    now_time = datetime.now().strftime("%H:%M")
+    now_time = now_local().strftime("%H:%M")
     return render_template(
         "student_dashboard.html",
         office_data=office_data,
@@ -226,7 +276,8 @@ def student_dashboard():
         now_time=now_time,
         q=q,
         notifs=notifs,
-        is_open=is_office_time_open()
+        is_open=is_office_time_open(),
+        hours_text=hours_text()
     )
 
 @app.route("/student/book/<int:office_id>", methods=["GET", "POST"])
@@ -236,8 +287,8 @@ def book_queue(office_id):
     conn = get_db()
     office = conn.execute("SELECT * FROM offices WHERE id = ?", (office_id,)).fetchone()
     services = conn.execute("SELECT * FROM services WHERE office_id = ? AND is_active = 1", (office_id,)).fetchall()
-    today = date.today().isoformat()
-    now = datetime.now()
+    today = today_local().isoformat()
+    now = now_local()
 
     service_cards = []
     for s in services:
@@ -290,14 +341,22 @@ def book_queue(office_id):
         return redirect(url_for("queue_status"))
 
     conn.close()
-    return render_template("book_queue.html", office=office, service_cards=service_cards, is_open=is_office_time_open())
+    return render_template(
+        "book_queue.html",
+        office=office,
+        service_cards=service_cards,
+        is_open=is_office_time_open(),
+        office_open=bool(office["is_open"]),
+        hours_text=hours_text(),
+        now_time=now.strftime("%H:%M")
+    )
 
 @app.route("/student/status")
 def queue_status():
     if not require_role("student"):
         return redirect(url_for("login"))
     conn = get_db()
-    today = date.today().isoformat()
+    today = today_local().isoformat()
     tickets = conn.execute(
         """SELECT t.*, s.name AS service_name, s.avg_service_time, o.name AS office_name, o.active_employees
            FROM queue_tickets t
@@ -308,7 +367,7 @@ def queue_status():
         (session["user_id"], today)
     ).fetchall()
 
-    now = datetime.now()
+    now = now_local()
     enriched = []
     for t in tickets:
         ahead = 0
@@ -362,7 +421,7 @@ def payments():
         conn.execute(
             """INSERT INTO payments (student_id, fee_type, amount, status, receipt_code, created_at)
                VALUES (?, ?, ?, 'Paid', ?, ?)""",
-            (session["user_id"], fee_type, amount, receipt, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            (session["user_id"], fee_type, amount, receipt, now_local().strftime("%Y-%m-%d %H:%M"))
         )
         add_notification(conn, session["user_id"], f"تم دفع {amount} ج.م ({fee_type}). رقم الإيصال: {receipt}")
         conn.commit()
@@ -382,7 +441,8 @@ def appointments():
     if request.method == "POST":
         slot_id = int(request.form["slot_id"])
         slot = conn.execute("SELECT * FROM appointment_slots WHERE id = ?", (slot_id,)).fetchone()
-        if slot and slot["status"] == "Available":
+        slot_end = f"{slot['slot_date']} {slot['end_time']}" if slot else ""
+        if slot and slot["status"] == "Available" and slot_end > now_local().strftime("%Y-%m-%d %H:%M"):
             conn.execute(
                 "UPDATE appointment_slots SET student_id = ?, status = 'Booked' WHERE id = ?",
                 (session["user_id"], slot_id)
@@ -390,17 +450,22 @@ def appointments():
             add_notification(conn, session["user_id"], f"تم حجز موعد يوم {slot['slot_date']} الساعة {slot['start_time']}.")
             conn.commit()
             flash("تم حجز الموعد بنجاح!", "success")
+        elif slot and slot["status"] == "Available":
+            flash("عذراً، هذا الموعد انتهى بالفعل.", "danger")
         else:
             flash("عذراً، هذا الموعد تم حجزه بالفعل (BR-04).", "danger")
 
-    # فلترة المواعيد المتاحة مع الدكاترة على تاريخ اليوم فقط
-    today_str = date.today().isoformat()
+    # المواعيد المتاحة: كل المواعيد الجاية من النهاردة ورايح (مش مواعيد النهاردة بس)
+    now = now_local()
+    today_str = now.date().isoformat()
+    now_hhmm = now.strftime("%H:%M")
     available = conn.execute(
         """SELECT a.*, u.name AS doctor_name
            FROM appointment_slots a JOIN users u ON a.doctor_id = u.id
-           WHERE a.status = 'Available' AND a.slot_date = ?
-           ORDER BY a.start_time""",
-        (today_str,)
+           WHERE a.status = 'Available'
+             AND (a.slot_date > ? OR (a.slot_date = ? AND a.end_time > ?))
+           ORDER BY a.slot_date, a.start_time""",
+        (today_str, today_str, now_hhmm)
     ).fetchall()
     mine = conn.execute(
         """SELECT a.*, u.name AS doctor_name
@@ -408,8 +473,17 @@ def appointments():
            WHERE a.student_id = ? ORDER BY a.slot_date, a.start_time""",
         (session["user_id"],)
     ).fetchall()
+
+    # تجميع المواعيد المتاحة يوم بيوم عشان الصفحة تبقى مقروءة (مش 120 كارت ورا بعض)
+    available_days = []
+    for s in available:
+        if not available_days or available_days[-1]["date"] != s["slot_date"]:
+            d = date.fromisoformat(s["slot_date"])
+            available_days.append({"date": s["slot_date"], "day_ar": ARABIC_DAYS[d.weekday()], "slots": []})
+        available_days[-1]["slots"].append(s)
+
     conn.close()
-    return render_template("appointments.html", available=available, mine=mine)
+    return render_template("appointments.html", available_days=available_days, mine=mine)
 
 # ---------------- EMPLOYEE ----------------
 @app.route("/employee")
@@ -418,7 +492,7 @@ def employee_dashboard():
         return redirect(url_for("login"))
     conn = get_db()
     office_id = session.get("office_id") or 1
-    today = date.today().isoformat()
+    today = today_local().isoformat()
     office = conn.execute("SELECT * FROM offices WHERE id = ?", (office_id,)).fetchone()
     current = conn.execute(
         """SELECT t.*, u.name AS student_name, s.name AS service_name
@@ -453,8 +527,8 @@ def employee_action():
         return redirect(url_for("login"))
     action = request.form["action"]
     office_id = session.get("office_id") or 1
-    today = date.today().isoformat()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    today = today_local().isoformat()
+    now_str = now_local().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_db()
 
     if action == "call_next":
@@ -502,7 +576,10 @@ def employee_action():
             elif action == "complete":
                 conn.execute("UPDATE queue_tickets SET status = 'Completed', completed_at = ? WHERE id = ?", (now_str, tid))
                 booked_dt = datetime.strptime(t["booked_at"], "%Y-%m-%d %H:%M:%S")
-                actual_wait = max(1.0, (datetime.now() - booked_dt).total_seconds() / 60.0)
+                actual_wait = max(1.0, (now_local() - booked_dt).total_seconds() / 60.0)
+                # التذاكر المسجلة قبل تعديل التوقيت مكتوبة UTC، فالفرق بيطلع أكبر من الواقع
+                # بنقصّه على 6 ساعات عشان مسمّمش بيانات تدريب الموديل
+                actual_wait = min(actual_wait, 6 * 60.0)
                 conn.execute(
                     """INSERT INTO queue_logs
                        (ticket_id, service_id, position, active_employees, day_of_week, hour, avg_service_time, actual_wait, service_duration, logged_at)
@@ -524,15 +601,20 @@ def doctor_dashboard():
         return redirect(url_for("login"))
     conn = get_db()
     if request.method == "POST":
-        slot_date = request.form["slot_date"]
-        start_time = request.form["start_time"]
-        end_time = request.form["end_time"]
-        conn.execute(
-            "INSERT INTO appointment_slots (doctor_id, slot_date, start_time, end_time) VALUES (?, ?, ?, ?)",
-            (session["user_id"], slot_date, start_time, end_time)
-        )
-        conn.commit()
-        flash("تم إضافة الموعد بنجاح.", "success")
+        slot_date = request.form.get("slot_date", "").strip()
+        start_time = request.form.get("start_time", "").strip()
+        end_time = request.form.get("end_time", "").strip()
+
+        error = validate_new_slot(conn, session["user_id"], slot_date, start_time, end_time)
+        if error:
+            flash(error, "danger")
+        else:
+            conn.execute(
+                "INSERT INTO appointment_slots (doctor_id, slot_date, start_time, end_time) VALUES (?, ?, ?, ?)",
+                (session["user_id"], slot_date, start_time, end_time)
+            )
+            conn.commit()
+            flash("تم إضافة الموعد بنجاح.", "success")
 
     slots = conn.execute(
         """SELECT a.*, u.name AS student_name
@@ -541,7 +623,7 @@ def doctor_dashboard():
         (session["user_id"],)
     ).fetchall()
     conn.close()
-    return render_template("doctor_dashboard.html", slots=slots)
+    return render_template("doctor_dashboard.html", slots=slots, today_str=today_local().isoformat())
 
 @app.route("/doctor/delete/<int:slot_id>", methods=["POST"])
 def delete_slot(slot_id):
@@ -564,7 +646,7 @@ def admin_dashboard():
     if not require_role("admin"):
         return redirect(url_for("login"))
     conn = get_db()
-    today = date.today().isoformat()
+    today = today_local().isoformat()
     total = conn.execute("SELECT COUNT(*) FROM queue_tickets WHERE ticket_date = ?", (today,)).fetchone()[0]
     completed = conn.execute("SELECT COUNT(*) FROM queue_tickets WHERE status = 'Completed' AND ticket_date = ?", (today,)).fetchone()[0]
     waiting = conn.execute("SELECT COUNT(*) FROM queue_tickets WHERE status = 'Waiting' AND ticket_date = ?", (today,)).fetchone()[0]
