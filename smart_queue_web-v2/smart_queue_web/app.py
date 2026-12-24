@@ -13,7 +13,7 @@ from ai_model import predictor
 app = Flask(__name__)
 app.secret_key = "smart_queue_secret_key_change_in_prod"
 
-# خليها False لو هتعرض المشروع بالليل بره مواعيد العمل (9 ص - 2 م)
+# True = يلتزم بالوقت الحقيقي ومواعيد العمل (9 ص - 2 م)
 ENFORCE_HOURS = True
 OPEN_HOUR = 9
 CLOSE_HOUR = 14
@@ -195,13 +195,19 @@ def student_dashboard():
         ).fetchone()[0]
         office_data.append({"office": o, "waiting": cnt})
 
+    # فلترة جداول الدكاترة والمعيدين على اليوم الحالي فقط
+    today_ar = ARABIC_DAYS[datetime.now().weekday()]
     q = request.args.get("doctor_q", "").strip()
     if q:
         schedules = conn.execute(
-            "SELECT * FROM doctor_schedules WHERE name LIKE ?", (f"%{q}%",)
+            "SELECT * FROM doctor_schedules WHERE name LIKE ? AND day_name = ?",
+            (f"%{q}%", today_ar)
         ).fetchall()
     else:
-        schedules = conn.execute("SELECT * FROM doctor_schedules LIMIT 8").fetchall()
+        schedules = conn.execute(
+            "SELECT * FROM doctor_schedules WHERE day_name = ?",
+            (today_ar,)
+        ).fetchall()
 
     notifs = conn.execute(
         "SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 5",
@@ -210,7 +216,6 @@ def student_dashboard():
     all_for_status = conn.execute("SELECT * FROM doctor_schedules").fetchall()
     conn.close()
     doctor_status = get_doctor_live_status(all_for_status)
-    today_ar = ARABIC_DAYS[datetime.now().weekday()]
     now_time = datetime.now().strftime("%H:%M")
     return render_template(
         "student_dashboard.html",
@@ -388,10 +393,14 @@ def appointments():
         else:
             flash("عذراً، هذا الموعد تم حجزه بالفعل (BR-04).", "danger")
 
+    # فلترة المواعيد المتاحة مع الدكاترة على تاريخ اليوم فقط
+    today_str = date.today().isoformat()
     available = conn.execute(
         """SELECT a.*, u.name AS doctor_name
            FROM appointment_slots a JOIN users u ON a.doctor_id = u.id
-           WHERE a.status = 'Available' ORDER BY a.slot_date, a.start_time"""
+           WHERE a.status = 'Available' AND a.slot_date = ?
+           ORDER BY a.start_time""",
+        (today_str,)
     ).fetchall()
     mine = conn.execute(
         """SELECT a.*, u.name AS doctor_name
