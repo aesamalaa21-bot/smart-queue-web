@@ -55,11 +55,6 @@ def is_office_time_open():
     return OPEN_HOUR <= now_h < CLOSE_HOUR
 
 
-def hours_text():
-    """نص مواعيد العمل الرسمية للعرض في الصفحات."""
-    return f"{OPEN_HOUR:02d}:00 - {CLOSE_HOUR:02d}:00"
-
-
 ARABIC_DAYS = {
     0: "الاثنين",
     1: "الثلاثاء",
@@ -81,16 +76,9 @@ def get_doctor_live_status(schedules):
     for s in schedules:
         by_doc.setdefault(s["name"], []).append(s)
 
-    # برّه اليوم الدراسي مفيش محاضرات أصلاً، فقول "متاح" يبقى كلام مضلل
-    day_start, day_end = "09:00", "16:20"
-    outside_day = not (day_start <= now_hhmm <= day_end)
-
     live_status = {}
     for name, items in by_doc.items():
-        if outside_day:
-            status = {"state": "off", "label": "خارج ساعات اليوم الدراسي", "badge": "secondary"}
-        else:
-            status = {"state": "free", "label": "متاح حالياً (لا توجد محاضرة الآن)", "badge": "success"}
+        status = {"state": "free", "label": "متاح حالياً (لا توجد محاضرة الآن)", "badge": "success"}
         for s in items:
             if s["day_name"] == today_ar and s["start_time"] <= now_hhmm < s["end_time"]:
                 status = {
@@ -276,8 +264,7 @@ def student_dashboard():
         now_time=now_time,
         q=q,
         notifs=notifs,
-        is_open=is_office_time_open(),
-        hours_text=hours_text()
+        is_open=is_office_time_open()
     )
 
 @app.route("/student/book/<int:office_id>", methods=["GET", "POST"])
@@ -341,15 +328,7 @@ def book_queue(office_id):
         return redirect(url_for("queue_status"))
 
     conn.close()
-    return render_template(
-        "book_queue.html",
-        office=office,
-        service_cards=service_cards,
-        is_open=is_office_time_open(),
-        office_open=bool(office["is_open"]),
-        hours_text=hours_text(),
-        now_time=now.strftime("%H:%M")
-    )
+    return render_template("book_queue.html", office=office, service_cards=service_cards, is_open=is_office_time_open())
 
 @app.route("/student/status")
 def queue_status():
@@ -473,17 +452,8 @@ def appointments():
            WHERE a.student_id = ? ORDER BY a.slot_date, a.start_time""",
         (session["user_id"],)
     ).fetchall()
-
-    # تجميع المواعيد المتاحة يوم بيوم عشان الصفحة تبقى مقروءة (مش 120 كارت ورا بعض)
-    available_days = []
-    for s in available:
-        if not available_days or available_days[-1]["date"] != s["slot_date"]:
-            d = date.fromisoformat(s["slot_date"])
-            available_days.append({"date": s["slot_date"], "day_ar": ARABIC_DAYS[d.weekday()], "slots": []})
-        available_days[-1]["slots"].append(s)
-
     conn.close()
-    return render_template("appointments.html", available_days=available_days, mine=mine)
+    return render_template("appointments.html", available=available, mine=mine)
 
 # ---------------- EMPLOYEE ----------------
 @app.route("/employee")

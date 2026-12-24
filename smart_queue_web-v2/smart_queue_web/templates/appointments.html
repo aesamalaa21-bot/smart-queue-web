@@ -1,27 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
 <h5>المواعيد المتاحة مع الدكاترة</h5>
-{% for day in available_days %}
-<div class="mt-3">
-  <h6 class="mb-2">{{ day.day_ar }} | {{ day.date }} <small class="text-muted">({{ day.slots|length }} ميعاد)</small></h6>
-  <div class="row g-2 mb-2">
-    {% for s in day.slots %}
-    <div class="col-md-4">
-      <div class="card p-3">
-        <strong>{{ s.doctor_name }}</strong>
-        <div>{{ s.start_time }} - {{ s.end_time }}</div>
-        <form method="POST" class="mt-2">
-          <input type="hidden" name="slot_id" value="{{ s.id }}">
-          <button class="btn btn-primary btn-sm w-100">حجز الموعد</button>
-        </form>
-      </div>
+<div class="row g-2 mb-4">
+  {% for s in available %}
+  <div class="col-md-4">
+    <div class="card p-3">
+      <strong>{{ s.doctor_name }}</strong>
+      <div>{{ s.slot_date }} | {{ s.start_time }} - {{ s.end_time }}</div>
+      <form method="POST" class="mt-2">
+        <input type="hidden" name="slot_id" value="{{ s.id }}">
+        <button class="btn btn-primary btn-sm w-100">حجز الموعد</button>
+      </form>
     </div>
-    {% endfor %}
   </div>
+  {% else %}
+  <p class="text-muted">لا توجد مواعيد متاحة حالياً.</p>
+  {% endfor %}
 </div>
-{% else %}
-<p class="text-muted">لا توجد مواعيد متاحة حالياً.</p>
-{% endfor %}
 <h5>مواعيدي المحجوزة</h5>
 <ul>
   {% for m in mine %}
