@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h5>دفع مصروفات أونلاين</h5>
+      <form method="POST">
+        <select name="fee_type" class="form-select mb-2">
+          <option value="مصروفات دراسية">مصروفات دراسية</option>
+          <option value="شهادة قيد">شهادة قيد</option>
+          <option value="رسوم معمل">رسوم معمل</option>
+        </select>
+        <input type="number" name="amount" class="form-control mb-3" value="500" required>
+        <button class="btn btn-success w-100">ادفع الآن</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="card p-3">
+      <h5>سجل المدفوعات</h5>
+      <table class="table table-sm">
+        <thead><tr><th>الإيصال</th><th>النوع</th><th>المبلغ</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+        <tbody>
+          {% for p in payments %}
+          <tr><td>{{ p.receipt_code }}</td><td>{{ p.fee_type }}</td><td>{{ p.amount }} ج.م</td><td>{{ p.status }}</td><td>{{ p.created_at }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

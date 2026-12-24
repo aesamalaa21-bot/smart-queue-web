@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>إدارة مواعيدي (دكتور / معيد)</h4>
+<div class="card p-3 mb-3">
+  <form method="POST" class="row g-2">
+    <div class="col-md-3"><input type="date" name="slot_date" class="form-control" required></div>
+    <div class="col-md-3"><input type="time" name="start_time" class="form-control" required></div>
+    <div class="col-md-3"><input type="time" name="end_time" class="form-control" required></div>
+    <div class="col-md-3"><button class="btn btn-primary w-100">إضافة موعد</button></div>
+  </form>
+</div>
+<table class="table table-striped bg-white rounded">
+  <thead><tr><th>التاريخ</th><th>من</th><th>إلى</th><th>الحالة</th><th>الطالب</th><th>إجراء</th></tr></thead>
+  <tbody>
+    {% for s in slots %}
+    <tr>
+      <td>{{ s.slot_date }}</td><td>{{ s.start_time }}</td><td>{{ s.end_time }}</td>
+      <td>{{ s.status }}</td><td>{{ s.student_name or '-' }}</td>
+      <td>
+        {% if s.status == 'Available' %}
+        <form method="POST" action="{{ url_for('delete_slot', slot_id=s.id) }}">
+          <button class="btn btn-sm btn-danger">حذف</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

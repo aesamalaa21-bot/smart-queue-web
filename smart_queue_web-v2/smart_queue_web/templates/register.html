@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h3 class="text-center mb-3">إنشاء حساب طالب</h3>
+      <form method="POST">
+        <input type="text" name="university_id" class="form-control mb-2" placeholder="الرقم الجامعي" required>
+        <input type="text" name="name" class="form-control mb-2" placeholder="الاسم بالكامل" required>
+        <input type="email" name="email" class="form-control mb-2" placeholder="البريد الإلكتروني" required>
+        <input type="text" name="phone" class="form-control mb-2" placeholder="رقم الموبايل">
+        <input type="password" name="password" class="form-control mb-3" placeholder="كلمة المرور" required>
+        <button class="btn btn-success w-100">تسجيل</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h5>المواعيد المتاحة مع الدكاترة</h5>
+<div class="row g-2 mb-4">
+  {% for s in available %}
+  <div class="col-md-4">
+    <div class="card p-3">
+      <strong>{{ s.doctor_name }}</strong>
+      <div>{{ s.slot_date }} | {{ s.start_time }} - {{ s.end_time }}</div>
+      <form method="POST" class="mt-2">
+        <input type="hidden" name="slot_id" value="{{ s.id }}">
+        <button class="btn btn-primary btn-sm w-100">حجز الموعد</button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <p class="text-muted">لا توجد مواعيد متاحة حالياً.</p>
+  {% endfor %}
+</div>
+<h5>مواعيدي المحجوزة</h5>
+<ul>
+  {% for m in mine %}
+    <li>{{ m.doctor_name }} — {{ m.slot_date }} ({{ m.start_time }} - {{ m.end_time }})</li>
+  {% endfor %}
+</ul>
+{% endblock %}

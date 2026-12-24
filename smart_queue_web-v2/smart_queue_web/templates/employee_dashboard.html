@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>لوحة الموظف — {{ office.name }}</h4>
+<p>تم خدمتهم اليوم: <strong>{{ done_count }}</strong></p>
+
+<div class="card p-3 mb-3">
+  <h5>التذكرة الحالية</h5>
+  {% if current %}
+    <h3>{{ current.ticket_number }} — {{ current.student_name }}</h3>
+    <p>{{ current.service_name }} | الحالة: {{ current.status }}</p>
+    <div class="d-flex gap-2">
+      <form method="POST" action="{{ url_for('employee_action') }}">
+        <input type="hidden" name="action" value="start">
+        <input type="hidden" name="ticket_id" value="{{ current.id }}">
+        <button class="btn btn-info">بدء الخدمة</button>
+      </form>
+      <form method="POST" action="{{ url_for('employee_action') }}">
+        <input type="hidden" name="action" value="complete">
+        <input type="hidden" name="ticket_id" value="{{ current.id }}">
+        <button class="btn btn-success">إتمام الخدمة</button>
+      </form>
+      <form method="POST" action="{{ url_for('employee_action') }}">
+        <input type="hidden" name="action" value="noshow">
+        <input type="hidden" name="ticket_id" value="{{ current.id }}">
+        <button class="btn btn-danger">لم يحضر</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="text-muted">لا يوجد طالب حالياً.</p>
+    <form method="POST" action="{{ url_for('employee_action') }}">
+      <input type="hidden" name="action" value="call_next">
+      <button class="btn btn-primary">نداء التالي (Call Next)</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="card p-3">
+  <h5>قائمة الانتظار ({{ waiting|length }})</h5>
+  <table class="table table-sm align-middle">
+    <thead><tr><th>التذكرة</th><th>الطالب</th><th>الخدمة</th><th>وقت الحجز</th><th>إجراء</th></tr></thead>
+    <tbody>
+      {% for w in waiting %}
+      <tr>
+        <td>{{ w.ticket_number }}</td>
+        <td>{{ w.student_name }}</td>
+        <td>{{ w.service_name }}</td>
+        <td>{{ w.booked_at }}</td>
+        <td>
+          <form method="POST" action="{{ url_for('employee_action') }}" onsubmit="return confirm('متأكد من حذف التذكرة؟');">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="ticket_id" value="{{ w.id }}">
+            <button class="btn btn-outline-danger btn-sm">حذف</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

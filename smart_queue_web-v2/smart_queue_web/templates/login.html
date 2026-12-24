@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h3 class="text-center mb-3">تسجيل الدخول</h3>
+      <form method="POST">
+        <div class="mb-3">
+          <label class="form-label">البريد الإلكتروني أو الرقم الجامعي</label>
+          <input type="text" name="identifier" class="form-control" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">كلمة المرور</label>
+          <input type="password" name="password" class="form-control" required>
+        </div>
+        <button class="btn btn-primary w-100">دخول</button>
+      </form>
+      <div class="text-center mt-3">
+        <a href="{{ url_for('register') }}">إنشاء حساب طالب جديد</a>
+      </div>
+      <hr>
+      <small class="text-muted">
+        <strong>حسابات تجريبية (الباسورد: <code>123456</code>):</strong><br>
+        طالب: <code>student@ai.menofia.edu.eg</code><br>
+        موظف شؤون: <code>emp@ai.menofia.edu.eg</code><br>
+        دكتور: <code>mahmoud@ai.menofia.edu.eg</code><br>
+        أدمن: <code>admin@ai.menofia.edu.eg</code>
+      </small>
+    </div>
+  </div>
+</div>
+{% endblock %}

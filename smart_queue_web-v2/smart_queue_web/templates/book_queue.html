@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>{{ office.name }}</h4>
+<p class="text-muted">مواعيد العمل: {{ office.working_hours }}</p>
+<div class="row g-3">
+  {% for item in service_cards %}
+  <div class="col-md-6">
+    <div class="card p-3">
+      <h5>{{ item.service.name }}</h5>
+      <p>المنتظرين: <strong>{{ item.waiting }}</strong> | متوسط الخدمة: {{ item.service.avg_service_time }} د | <span class="text-primary">توقع AI: ~{{ item.est }} د</span></p>
+      <form method="POST">
+        <input type="hidden" name="service_id" value="{{ item.service.id }}">
+        <button class="btn btn-primary w-100" {% if not is_open %}disabled{% endif %}>تأكيد الحجز</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
