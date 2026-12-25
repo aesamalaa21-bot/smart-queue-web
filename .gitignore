@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# قاعدة البيانات (كل بيئة ليها نسختها) — فيها بيانات المستخدمين وكلمات المرور
+smart_queue.db
+*.db
+*.db-journal
+*.sqlite3
+
+# أسرار ومتغيرات بيئة
+.env
+.smartqueue_env
+
+# لوجات ومخرجات
+*.log
+
+# نظام التشغيل والمحرر
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <h4 class="mb-0">{{ office.name }}</h4>
+  <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-secondary btn-sm">رجوع للخدمات</a>
+</div>
+<p class="text-muted">مواعيد العمل: {{ hours_ar(office.working_hours) }}</p>
+{% if not is_open %}
+  <div class="alert alert-warning">المكتب مغلق حالياً، الحجز متاح من 9 ص إلى 2 م.</div>
+{% endif %}
+<div class="row g-3">
+  {% for item in service_cards %}
+  <div class="col-12 col-md-6">
+    <div class="card p-3 h-100">
+      <h5>{{ item.service.name }}</h5>
+      <p class="mb-2">
+        المنتظرين: <strong>{{ item.waiting }}</strong>
+        <span class="text-muted">|</span> متوسط الخدمة: {{ item.service.avg_service_time }} د
+        <span class="text-muted">|</span> <span class="text-primary">توقع AI: ~{{ item.est }} د</span>
+      </p>
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="service_id" value="{{ item.service.id }}">
+        <button class="btn btn-primary w-100" {% if not is_open %}disabled{% endif %}>تأكيد الحجز</button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <p class="text-muted">مفيش خدمات متاحة للمكتب ده دلوقتي.</p>
+  {% endfor %}
+</div>
+{% endblock %}

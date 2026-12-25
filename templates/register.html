@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h3 class="text-center mb-3">إنشاء حساب طالب</h3>
+      <form method="POST" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-2">
+          <label class="form-label small mb-1">الرقم الجامعي</label>
+          <input type="text" name="university_id" class="form-control" placeholder="مثال: 20230012"
+                 value="{{ form.get('university_id', '') }}" required minlength="4" maxlength="15"
+                 pattern="[A-Za-z0-9]{4,15}">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1">الاسم بالكامل</label>
+          <input type="text" name="name" class="form-control" placeholder="الاسم بالكامل"
+                 value="{{ form.get('name', '') }}" required minlength="3">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1">البريد الإلكتروني</label>
+          <input type="email" name="email" class="form-control" placeholder="example@ai.menofia.edu.eg"
+                 value="{{ form.get('email', '') }}" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1">رقم الموبايل (اختياري)</label>
+          <input type="tel" name="phone" class="form-control" placeholder="01xxxxxxxxx"
+                 value="{{ form.get('phone', '') }}" pattern="01[0125][0-9]{8}" maxlength="11">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1">كلمة المرور</label>
+          <input type="password" name="password" class="form-control" placeholder="6 حروف أو أرقام على الأقل"
+                 required minlength="6">
+        </div>
+        <button class="btn btn-success w-100">تسجيل</button>
+      </form>
+      <div class="text-center mt-3">
+        <a href="{{ url_for('login') }}">عندي حساب بالفعل — تسجيل الدخول</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

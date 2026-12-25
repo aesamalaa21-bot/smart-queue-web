@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0">لوحة الإدارة والتقارير</h4>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('admin_users') }}" class="btn btn-primary btn-sm">إدارة المستخدمين</a>
+    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary btn-sm">تحديث الأرقام</a>
+  </div>
+</div>
+
+<div class="row g-2 g-md-3 mb-4">
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100"><h3 class="mb-1">{{ total }}</h3><small>إجمالي التذاكر</small></div></div>
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100 text-success"><h3 class="mb-1">{{ completed }}</h3><small>مكتملة</small></div></div>
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100 text-warning"><h3 class="mb-1">{{ waiting }}</h3><small>منتظرة</small></div></div>
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100 text-danger"><h3 class="mb-1">{{ cancelled }}</h3><small>ملغاة/غياب</small></div></div>
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100 text-primary"><h3 class="mb-1">{{ total_paid|money }}</h3><small>مدفوعات (ج.م)</small></div></div>
+  <div class="col-6 col-md-4 col-lg-2"><div class="card p-3 text-center h-100"><h3 class="mb-1">{{ total_appts }}</h3><small>مواعيد محجوزة</small></div></div>
+</div>
+
+<div class="card p-3 mb-3">
+  <h6>دقة موديل الذكاء الاصطناعي (AI Model Evaluation)</h6>
+  <p class="mb-0">MAE: <strong>{{ mae }} min</strong> | RMSE: <strong>{{ rmse }} min</strong></p>
+</div>
+
+{# ---------------- المكاتب ---------------- #}
+<div class="card p-3 mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="mb-0">المكاتب ({{ offices|length }})</h6>
+    <small class="text-muted">عدّل عدد الموظفين أو اقفل المكتب من هنا</small>
+  </div>
+  <div class="row g-2 mb-3">
+    {% for o in offices %}
+    <div class="col-12 col-lg-6">
+      <div class="border rounded-3 p-2">
+        <form method="POST" action="{{ url_for('admin_office_edit', office_id=o.id) }}" class="row g-2 align-items-center">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="col-12 col-sm-6">
+            <input type="text" name="name" value="{{ o.name }}" class="form-control form-control-sm" required>
+          </div>
+          <div class="col-4 col-sm-2">
+            <input type="number" name="active_employees" value="{{ o.active_employees }}" min="1"
+                   class="form-control form-control-sm" title="عدد الموظفين">
+          </div>
+          <div class="col-8 col-sm-4">
+            <input type="text" name="working_hours" value="{{ o.working_hours }}" dir="ltr"
+                   class="form-control form-control-sm" title="مواعيد العمل">
+          </div>
+          <div class="col-6 col-sm-5">
+            <div class="form-check form-check-inline mb-0">
+              <input class="form-check-input" type="checkbox" name="is_open" id="open{{ o.id }}" {% if o.is_open %}checked{% endif %}>
+              <label class="form-check-label small" for="open{{ o.id }}">فاتح</label>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <button class="btn btn-sm btn-primary w-100">حفظ</button>
+          </div>
+          <div class="col-12">
+            <a href="{{ url_for('display_screen', office_id=o.id) }}" target="_blank" class="small">
+              شاشة العرض ↗ <span class="text-muted">تفتح في تاب جديد</span>
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h6 class="mb-2">إضافة مكتب جديد</h6>
+  <form method="POST" action="{{ url_for('admin_add_office') }}" class="row g-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-12 col-md-6"><input type="text" name="name" class="form-control" placeholder="اسم المكتب" required></div>
+    <div class="col-6 col-md-4"><input type="number" name="active_employees" class="form-control" value="1" min="1" placeholder="عدد الموظفين"></div>
+    <div class="col-6 col-md-2"><button class="btn btn-primary w-100">إضافة</button></div>
+  </form>
+</div>
+
+{# ---------------- الخدمات ---------------- #}
+<div class="card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="mb-0">الخدمات ({{ services|length }})</h6>
+    <small class="text-muted">متوسط وقت الخدمة بيأثر على توقع الموديل</small>
+  </div>
+
+  {% for s in services %}
+  <div class="border rounded-3 p-2 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold">
+        {{ s.name }}
+        {% if not s.is_active %}<span class="badge bg-secondary">موقوفة</span>{% endif %}
+      </div>
+      <div class="small text-muted">{{ s.office_name }} · متوسط {{ s.avg_service_time }} دقيقة</div>
+    </div>
+    <form method="POST" action="{{ url_for('admin_service_toggle', service_id=s.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm {{ 'btn-outline-danger' if s.is_active else 'btn-outline-success' }}">
+        {{ 'إيقاف' if s.is_active else 'تفعيل' }}
+      </button>
+    </form>
+  </div>
+  {% endfor %}
+
+  <h6 class="mb-2 mt-3">إضافة خدمة</h6>
+  <form method="POST" action="{{ url_for('admin_service_add') }}" class="row g-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-12 col-md-5"><input type="text" name="name" class="form-control" placeholder="اسم الخدمة" required></div>
+    <div class="col-7 col-md-4">
+      <select name="office_id" class="form-select" required>
+        <option value="">اختار المكتب</option>
+        {% for o in offices %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-5 col-md-1"><input type="number" name="avg_service_time" class="form-control" value="5" min="1" title="متوسط الدقايق"></div>
+    <div class="col-12 col-md-2"><button class="btn btn-primary w-100">إضافة</button></div>
+  </form>
+</div>
+{% endblock %}

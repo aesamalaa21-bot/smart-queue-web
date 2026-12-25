@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0">الخدمات المتاحة</h4>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('queue_status') }}" class="btn btn-outline-primary btn-sm flex-grow-1">تذاكري وحالة الدور</a>
+    <a href="{{ url_for('payments') }}" class="btn btn-outline-success btn-sm flex-grow-1">الدفع أونلاين</a>
+    <a href="{{ url_for('appointments') }}" class="btn btn-outline-dark btn-sm flex-grow-1">مواعيد الدكاترة</a>
+  </div>
+</div>
+
+{% if not is_open %}
+  <div class="alert alert-warning">المكاتب مغلقة حالياً (مواعيد العمل من 9 ص إلى 2 م).</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  {% for item in office_data %}
+  <div class="col-12 col-sm-6 col-md-3">
+    <div class="card p-3 h-100">
+      <h6>{{ item.office.name }}</h6>
+      <p class="text-muted mb-2">المنتظرين الآن: <strong>{{ item.waiting }}</strong></p>
+      <a href="{{ url_for('book_queue', office_id=item.office.id) }}" class="btn btn-primary btn-sm mt-auto">احجز دور</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card p-3 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h5 class="mb-0">البحث في جداول الدكاترة والمعيدين</h5>
+    <small class="text-muted">الوقت الحالي: {{ today_ar }} — {{ now_time }}</small>
+  </div>
+  <form class="d-flex flex-wrap gap-2 mb-3" method="GET">
+    <input type="text" name="doctor_q" value="{{ q }}" class="form-control flex-grow-1" placeholder="اكتب اسم الدكتور أو المعيد...">
+    {% if selected_day %}<input type="hidden" name="day" value="{{ selected_day }}">{% endif %}
+    <button class="btn btn-secondary">بحث</button>
+  </form>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{{ url_for('student_dashboard', doctor_q=q) }}"
+       class="btn btn-sm {{ 'btn-primary' if not selected_day else 'btn-outline-primary' }}">النهاردة ({{ today_ar }})</a>
+    {% for d in days_order %}
+      {% if d != today_ar %}
+      <a href="{{ url_for('student_dashboard', day=d, doctor_q=q) }}"
+         class="btn btn-sm {{ 'btn-primary' if selected_day == d else 'btn-outline-primary' }}">{{ d }}</a>
+      {% endif %}
+    {% endfor %}
+    <a href="{{ url_for('student_dashboard', day='all', doctor_q=q) }}"
+       class="btn btn-sm {{ 'btn-primary' if selected_day == 'all' else 'btn-outline-secondary' }}">الأسبوع كله</a>
+  </div>
+
+  {% if q and schedules %}
+    {% set first_name = schedules[0].name %}
+    {% set st = doctor_status.get(first_name) %}
+    {% if st %}
+      <div class="alert alert-{{ st.badge }} py-2">
+        <strong>{{ first_name }}:</strong> {{ st.label }}
+      </div>
+    {% endif %}
+  {% endif %}
+
+  {% if not schedules %}
+    <div class="alert alert-info mb-0">
+      {% if q %}
+        مفيش نتايج لـ «{{ q }}»{% if selected_day and selected_day != 'all' %} يوم {{ selected_day }}{% elif not selected_day %} النهاردة{% endif %}.
+        جرب اسم تاني أو دوس «الأسبوع كله».
+      {% else %}
+        مفيش محاضرات
+        {% if selected_day == 'all' %}مسجلة{% elif selected_day %}يوم {{ selected_day }}{% else %}النهاردة ({{ today_ar }}){% endif %}.
+        دوس على يوم تاني أو «الأسبوع كله» تشوف باقي الجدول.
+      {% endif %}
+    </div>
+  {% else %}
+  <div class="table-responsive">
+  <table class="table table-sm table-striped align-middle">
+    <thead><tr><th>الاسم</th><th>الحالة الآن</th><th class="d-none d-md-table-cell">اليوم</th><th>من</th><th>إلى</th><th>المادة</th><th>المكان</th></tr></thead>
+    <tbody>
+      {% for s in schedules %}
+      <tr>
+        <td>{{ s.name }}</td>
+        <td>
+          {% if s.day_name == today_ar %}
+            {% set st = doctor_status.get(s.name) %}
+            {% if st %}
+              <span class="badge bg-{{ st.badge }}">{{ "في محاضرة" if st.state == "busy" else "متاح" }}</span>
+            {% endif %}
+          {% else %}
+            <span class="text-muted">—</span>
+          {% endif %}
+        </td>
+        <td class="d-none d-md-table-cell">{{ s.day_name }}</td>
+        <td class="text-nowrap" dir="ltr">{{ s.start_time }}</td>
+        <td class="text-nowrap" dir="ltr">{{ s.end_time }}</td>
+        <td>{{ s.course }}</td>
+        <td>{{ s.location }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card p-3">
+  <h6>آخر الإشعارات</h6>
+  <ul class="mb-0">
+    {% for n in notifs %}
+      <li>{{ n.message }} <small class="text-muted">({{ n.created_at }})</small></li>
+    {% else %}
+      <li class="text-muted">لا توجد إشعارات حالياً.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}
