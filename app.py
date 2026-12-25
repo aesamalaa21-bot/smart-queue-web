@@ -3,6 +3,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date
 import uuid
 import re
+import json
 import csv
 import io
 import smtplib
@@ -101,6 +102,15 @@ TICKET_STATUS_CLASS = {
     "Completed": "bg-secondary",
     "Cancelled": "bg-danger",
     "NoShow": "bg-danger",
+}
+
+# --- مبالغ الرسوم (بالجنيه) ---
+# المبلغ بيتحدد هنا على السيرفر حسب نوع الرسوم اللي الطالب بيختاره،
+# ومش بيتاخد من الفورم خالص. أي نوع مش مكتوب هنا بيترفض.
+FEE_TYPES = {
+    "مصروفات دراسية": 500.0,
+    "شهادة قيد": 100.0,
+    "رسوم معمل": 250.0,
 }
 
 
@@ -639,8 +649,13 @@ def payments():
         return redirect(url_for("login"))
     conn = get_db()
     if request.method == "POST":
-        fee_type = request.form["fee_type"]
-        amount = float(request.form["amount"])
+        fee_type = (request.form.get("fee_type") or "").strip()
+        # المبلغ من FEE_TYPES بس؛ أي amount جاي من الفورم بيتم تجاهله
+        amount = FEE_TYPES.get(fee_type)
+        if amount is None:
+            flash("نوع الرسوم غير معروف. اختار نوع من القائمة.", "danger")
+            conn.close()
+            return redirect(url_for("payments"))
         receipt = f"RCP-{uuid.uuid4().hex[:8].upper()}"
         conn.execute(
             """INSERT INTO payments (student_id, fee_type, amount, status, receipt_code, created_at)
@@ -655,7 +670,7 @@ def payments():
         "SELECT * FROM payments WHERE student_id = ? ORDER BY id DESC", (session["user_id"],)
     ).fetchall()
     conn.close()
-    return render_template("payments.html", payments=my_payments)
+    return render_template("payments.html", payments=my_payments, fee_types=list(FEE_TYPES.items()))
 
 @app.route("/student/appointments", methods=["GET", "POST"])
 def appointments():
@@ -1356,6 +1371,185 @@ def display_screen(office_id):
         today_ar=ARABIC_DAYS[now_local().weekday()],
         first_name=first_name,
     )
+
+
+# ---------------- API عامة للقراءة فقط (بوت التليجرام) ----------------
+# نقطة نهاية GET /api/ticket/<query> بيستخدمها بوت التليجرام (n8n) عشان يعرف
+# حالة تذكرة برقم التذكرة (زي A-003) أو بالرقم الجامعي.
+# مفتوحة بدون تسجيل دخول، و GET بس (فمش محتاجة CSRF)، والرد JSON بترميز UTF-8.
+# مفيش أي بيانات شخصية في الرد: مفيش اسم ولا إيميل ولا موبايل — رقم التذكرة
+# والمكتب والخدمة والحالة وعدد اللي قدامه والوقت المتوقع وبس.
+
+TICKET_STATUS_CODE = {
+    "Waiting": "waiting",
+    "Called": "called",
+    "InService": "in_service",
+    "Completed": "completed",
+    "Cancelled": "cancelled",
+    "NoShow": "no_show",
+}
+ACTIVE_TICKET_STATUSES = ("Waiting", "Called", "InService")
+
+# الطالب ممكن يكتب الأرقام عربي (٠١٢٣) من كيبورد الموبايل، فبنحوّلها لإنجليزي
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+# نفس الأعمدة اللي محتاجينها في كل استعلام (مع بيانات الخدمة والمكتب)
+_API_TICKET_COLUMNS = """
+        SELECT t.id, t.ticket_number, t.ticket_date, t.status, t.booked_at,
+               s.name AS service_name, s.avg_service_time,
+               o.id AS office_id, o.name AS office_name, o.active_employees
+        FROM queue_tickets t
+        JOIN services s ON t.service_id = s.id
+        JOIN offices o ON s.office_id = o.id
+"""
+
+
+def api_json(payload, status=200):
+    """رد JSON بترميز UTF-8 صريح (العربي يطلع زي ما هو، مش escapes)."""
+    body = json.dumps(payload, ensure_ascii=False)
+    resp = Response(body, status=status, content_type="application/json; charset=utf-8")
+    # بيانات الطابور بتتغير كل لحظة، فمينفعش تتكاش في المتصفح أو أي بروكسي
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def clean_api_query(raw):
+    """تنضيف اللي جاي في اللينك: مسافات + أرقام عربية، وبحد أقصى للطول."""
+    return (raw or "").translate(_ARABIC_DIGITS).strip()[:40]
+
+
+def as_ticket_number(query):
+    """'a-3' / 'A 003' / '003' -> 'A-003'. بترجّع None لو مش شكل رقم تذكرة."""
+    s = query.upper().replace(" ", "").replace("_", "-")
+    m = re.fullmatch(r"A-?(\d{1,6})", s) or re.fullmatch(r"(\d{1,6})", s)
+    if not m:
+        return None
+    return "A-{:03d}".format(int(m.group(1)))
+
+
+def people_ahead_in_office(conn, office_id, ticket_id, ticket_date):
+    """عدد التذاكر اللي قبل التذكرة دي في نفس المكتب ونفس اليوم ولسه في الانتظار."""
+    return conn.execute(
+        """SELECT COUNT(*) FROM queue_tickets t
+           JOIN services s ON t.service_id = s.id
+           WHERE s.office_id = ? AND t.status = 'Waiting'
+             AND t.ticket_date = ? AND t.id < ?""",
+        (office_id, ticket_date, ticket_id)
+    ).fetchone()[0]
+
+
+def ticket_public_json(conn, row, now):
+    """شكل التذكرة في الرد (من غير أي بيانات شخصية)."""
+    status = row["status"]
+    people_ahead = 0
+    estimated = None
+    if status == "Waiting":
+        people_ahead = people_ahead_in_office(conn, row["office_id"], row["id"], row["ticket_date"])
+        # نفس موديل التوقع اللي التطبيق بيستخدمه (ai_model.py)، ولو حصل أي خطأ
+        # بنرجّع null بدل ما نكسر الرد.
+        try:
+            estimated = predictor.predict(
+                people_ahead + 1,
+                row["active_employees"],
+                now.weekday(),
+                now.hour,
+                row["avg_service_time"]
+            )
+        except Exception:
+            estimated = None
+    elif status in ("Called", "InService"):
+        estimated = 0  # دوره جه، مفيش انتظار
+
+    return {
+        "number": row["ticket_number"],
+        "office": row["office_name"],
+        "service": row["service_name"],
+        "status": TICKET_STATUS_CODE.get(status, status),
+        "status_ar": status_ar(status),
+        "people_ahead": people_ahead,
+        "estimated_wait_minutes": estimated,
+        "booked_at": row["booked_at"],
+    }
+
+
+@app.route("/api/ticket/<query>", methods=["GET"])
+def api_ticket(query):
+    """حالة تذكرة برقم التذكرة أو بالرقم الجامعي (للبوت، بدون تسجيل دخول)."""
+    q = clean_api_query(query)
+    if not q:
+        return api_json({
+            "found": False,
+            "message": "مفيش رقم في الطلب. ابعت رقم التذكرة (زي A-003) أو الرقم الجامعي بتاعك.",
+        })
+
+    today = today_local().isoformat()
+    now = now_local()
+    conn = get_db()
+    try:
+        # ---------- 1) بحث برقم التذكرة ----------
+        # الترقيم بقى لكل مكتب، فممكن A-001 تتكرر في أكتر من مكتب في نفس اليوم.
+        ticket_no = as_ticket_number(q)
+        candidates = []
+        if ticket_no:
+            candidates = conn.execute(
+                _API_TICKET_COLUMNS + """
+                WHERE t.ticket_date = ? AND UPPER(REPLACE(t.ticket_number, ' ', '')) = ?
+                ORDER BY t.id ASC""",
+                (today, ticket_no)
+            ).fetchall()
+
+        if candidates:
+            active = [c for c in candidates if c["status"] in ACTIVE_TICKET_STATUSES]
+            if len(active) == 1:
+                return api_json({"found": True, "ticket": ticket_public_json(conn, active[0], now)})
+            if len(active) > 1 or len(candidates) > 1:
+                # أكتر من تذكرة نشطة بنفس الرقم، أو مفيش نشطة وأكتر من واحدة بنفس
+                # الرقم — الحالتين محتاجين الرقم الجامعي عشان نحدد التذكرة.
+                return api_json({
+                    "found": False,
+                    "ambiguous": True,
+                    "message": "في أكتر من تذكرة بالرقم ده النهاردة، لأن الترقيم لكل مكتب لوحده. "
+                               "ابعت الرقم الجامعي بتاعك عشان أقولك تذكرتك بالتحديد.",
+                })
+            # تذكرة واحدة بس بالرقم ده (مكتملة أو ملغية) — بنرجّعها بحالتها
+            return api_json({"found": True, "ticket": ticket_public_json(conn, candidates[0], now)})
+
+        # ---------- 2) بحث بالرقم الجامعي ----------
+        rows = conn.execute(
+            _API_TICKET_COLUMNS + """
+            JOIN users u ON t.student_id = u.id
+            WHERE t.ticket_date = ? AND UPPER(u.university_id) = ?
+            ORDER BY t.id ASC""",
+            (today, q.upper())
+        ).fetchall()
+
+        if rows:
+            active = [r for r in rows if r["status"] in ACTIVE_TICKET_STATUSES]
+            if active:
+                # الأهم الأول: في الخدمة، ثم اللي اتنادى، ثم اللي في الانتظار،
+                # وبعد كده الأقدم في الحجز.
+                order = {"InService": 0, "Called": 1, "Waiting": 2}
+                chosen = sorted(active, key=lambda r: (order.get(r["status"], 9), r["id"]))[0]
+            else:
+                chosen = sorted(rows, key=lambda r: r["id"], reverse=True)[0]  # آخر تذكرة النهاردة
+            return api_json({"found": True, "ticket": ticket_public_json(conn, chosen, now)})
+
+        # ---------- 3) مفيش تذكرة النهاردة ----------
+        student = None
+        if re.fullmatch(r"[A-Za-z0-9]{4,15}", q):
+            student = conn.execute(
+                "SELECT id FROM users WHERE UPPER(university_id) = ?",
+                (q.upper(),)
+            ).fetchone()
+
+        if student:
+            message = "مفيش تذكرة النهاردة بالرقم الجامعي ده. لو محتاج دور، احجز تذكرة من الموقع الأول."
+        else:
+            message = "مفيش تذكرة بالرقم ده النهاردة. اتأكد من رقم التذكرة (زي A-003) أو ابعت الرقم الجامعي بتاعك."
+
+        return api_json({"found": False, "message": message})
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
