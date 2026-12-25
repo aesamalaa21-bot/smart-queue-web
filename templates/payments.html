@@ -6,14 +6,30 @@
       <h5>دفع مصروفات أونلاين</h5>
       <form method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <select name="fee_type" class="form-select mb-2">
-          <option value="مصروفات دراسية">مصروفات دراسية</option>
-          <option value="شهادة قيد">شهادة قيد</option>
-          <option value="رسوم معمل">رسوم معمل</option>
+        <select name="fee_type" id="fee_type" class="form-select mb-2">
+          {% for name, fee in fee_types %}
+          <option value="{{ name }}" data-amount="{{ fee }}">{{ name }}</option>
+          {% endfor %}
         </select>
-        <input type="number" name="amount" class="form-control mb-3" value="500" required>
+        {# المبلغ للعرض بس: السيرفر هو اللي بيحدده من نوع الرسوم، ومش بيتاخد من الفورم #}
+        <input type="text" id="fee_amount" class="form-control mb-3"
+               value="{{ fee_types[0][1]|money }}" readonly aria-readonly="true">
         <button class="btn btn-success w-100">ادفع الآن</button>
       </form>
+      <script>
+        (function () {
+          var sel = document.getElementById('fee_type');
+          var box = document.getElementById('fee_amount');
+          if (!sel || !box) return;
+          function sync() {
+            var opt = sel.options[sel.selectedIndex];
+            var v = parseFloat(opt ? opt.getAttribute('data-amount') : '');
+            if (!isNaN(v)) box.value = v.toFixed(2);
+          }
+          sel.addEventListener('change', sync);
+          sync();
+        })();
+      </script>
     </div>
   </div>
   <div class="col-12 col-md-8">
