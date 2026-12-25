@@ -450,7 +450,7 @@ def appointments():
         else:
             flash("عذراً، هذا الموعد تم حجزه بالفعل (BR-04).", "danger")
 
-    # المواعيد المتاحة: كل المواعيد الجاية من النهاردة ورايح (مش مواعيد النهاردة بس)
+    # مواعيد النهاردة المتاحة بس (واللي وقتها لسه مجاش)
     now = now_local()
     today_str = now.date().isoformat()
     now_hhmm = now.strftime("%H:%M")
@@ -458,9 +458,10 @@ def appointments():
         """SELECT a.*, u.name AS doctor_name
            FROM appointment_slots a JOIN users u ON a.doctor_id = u.id
            WHERE a.status = 'Available'
-             AND (a.slot_date > ? OR (a.slot_date = ? AND a.end_time > ?))
-           ORDER BY a.slot_date, a.start_time""",
-        (today_str, today_str, now_hhmm)
+             AND a.slot_date = ?
+             AND a.end_time > ?
+           ORDER BY a.start_time""",
+        (today_str, now_hhmm)
     ).fetchall()
     mine = conn.execute(
         """SELECT a.*, u.name AS doctor_name
