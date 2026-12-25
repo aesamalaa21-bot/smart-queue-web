@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
-<h4>لوحة الموظف — {{ office.name }}</h4>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+  <h4 class="mb-0">لوحة الموظف — {{ office.name }}</h4>
+  {% if is_treasury %}
+  <a href="{{ url_for('treasury_payments') }}" class="btn btn-success btn-sm">سجل المدفوعات (Payments)</a>
+  {% endif %}
+</div>
 <p>تم خدمتهم اليوم: <strong>{{ done_count }}</strong></p>
 
 <div class="card p-3 mb-3">
