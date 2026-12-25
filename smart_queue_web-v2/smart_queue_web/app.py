@@ -1,10 +1,11 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date
 import uuid
 import smtplib
 import threading
 import os
+import secrets
 from email.message import EmailMessage
 
 from database import get_db, init_db
@@ -12,7 +13,6 @@ from ai_model import predictor
 from local_time import now_local, today_local
 
 app = Flask(__name__)
-app.secret_key = "smart_queue_secret_key_change_in_prod"
 
 # True = يلتزم بالوقت الحقيقي ومواعيد العمل (9 ص - 2 م)
 ENFORCE_HOURS = True
@@ -33,6 +33,9 @@ if os.path.exists(ENV_FILE):
                 os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
     except Exception as _e:
         print(f"[ENV ERROR] {_e}")
+
+# مفتاح الجلسة من متغير البيئة، ولو مش موجود بيتولد مفتاح عشوائي عند التشغيل
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 # --- إعدادات إرسال الإيميل الفعلي (Gmail SMTP) ---
 SMTP_SERVER = "smtp.gmail.com"
@@ -148,6 +151,16 @@ def require_role(*roles):
     if roles and session.get("role") not in roles:
         return False
     return True
+
+def is_treasury_office(conn, office_id):
+    """True لو المكتب ده مكتب الخزنة. بيعتمد على اسم المكتب مش على رقم ثابت."""
+    if not office_id:
+        return False
+    row = conn.execute("SELECT name FROM offices WHERE id = ?", (office_id,)).fetchone()
+    if not row or not row["name"]:
+        return False
+    name = row["name"].lower()
+    return ("خزنة" in name) or ("treasury" in name)
 
 def add_notification(conn, user_id, message, subject="إشعار من نظام الطابور الذكي - Smart Queue"):
     conn.execute(
@@ -505,8 +518,62 @@ def employee_dashboard():
            WHERE s.office_id = ? AND t.status = 'Completed' AND t.ticket_date = ?""",
         (office_id, today)
     ).fetchone()[0]
+    is_treasury = is_treasury_office(conn, office_id)
     conn.close()
-    return render_template("employee_dashboard.html", office=office, current=current, waiting=waiting, done_count=done_count)
+    return render_template(
+        "employee_dashboard.html",
+        office=office, current=current, waiting=waiting, done_count=done_count,
+        is_treasury=is_treasury
+    )
+
+@app.route("/employee/payments")
+def treasury_payments():
+    """سجل مدفوعات الخزنة: كل المدفوعات + بحث + إجماليات. لمكتب الخزنة فقط."""
+    if not require_role("employee"):
+        return redirect(url_for("login"))
+    conn = get_db()
+    office_id = session.get("office_id")
+    if not is_treasury_office(conn, office_id):
+        conn.close()
+        abort(403)
+    office = conn.execute("SELECT * FROM offices WHERE id = ?", (office_id,)).fetchone()
+
+    q = request.args.get("q", "").strip()
+    where, params = "", ()
+    if q:
+        like = f"%{q}%"
+        where = """WHERE p.receipt_code LIKE ?
+                     OR u.name LIKE ?
+                     OR u.university_id LIKE ?"""
+        params = (like, like, like)
+
+    rows = conn.execute(
+        f"""SELECT p.*, u.name AS student_name, u.university_id AS student_university_id
+            FROM payments p
+            LEFT JOIN users u ON p.student_id = u.id
+            {where}
+            ORDER BY p.created_at DESC, p.id DESC""",
+        params
+    ).fetchall()
+
+    today = today_local().isoformat()
+    collected_today = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'Paid' AND created_at LIKE ?",
+        (f"{today}%",)
+    ).fetchone()[0]
+    collected_total = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'Paid'"
+    ).fetchone()[0]
+    paid_count = conn.execute(
+        "SELECT COUNT(*) FROM payments WHERE status = 'Paid'"
+    ).fetchone()[0]
+    conn.close()
+    return render_template(
+        "treasury_payments.html",
+        office=office, rows=rows, q=q, today=today,
+        collected_today=collected_today, collected_total=collected_total,
+        paid_count=paid_count
+    )
 
 @app.route("/employee/action", methods=["POST"])
 def employee_action():
