@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0">تعديل بيانات: {{ user.name }}</h4>
+  <a href="{{ url_for('admin_users') }}" class="btn btn-outline-secondary btn-sm">رجوع للمستخدمين</a>
+</div>
+
+<div class="card p-3">
+  <form method="POST" class="row g-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-12 col-md-6">
+      <label class="form-label small mb-1">الاسم بالكامل</label>
+      <input type="text" name="name" value="{{ user.name }}" class="form-control" required minlength="3">
+    </div>
+    <div class="col-12 col-md-6">
+      <label class="form-label small mb-1">البريد الإلكتروني</label>
+      <input type="email" name="email" value="{{ user.email }}" class="form-control" required>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small mb-1">الدور</label>
+      <select name="role" class="form-select">
+        {% for r in roles %}
+        <option value="{{ r }}" {% if user.role == r %}selected{% endif %}>{{ role_ar(r) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small mb-1">الكود / الرقم الجامعي</label>
+      <input type="text" name="university_id" value="{{ user.university_id or '' }}" class="form-control">
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small mb-1">الموبايل</label>
+      <input type="tel" name="phone" value="{{ user.phone or '' }}" class="form-control"
+             pattern="01[0125][0-9]{8}" maxlength="11">
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small mb-1">المكتب (للموظف)</label>
+      <select name="office_id" class="form-select">
+        <option value="">—</option>
+        {% for o in offices %}
+        <option value="{{ o.id }}" {% if user.office_id == o.id %}selected{% endif %}>{{ o.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-6">
+      <label class="form-label small mb-1">كلمة مرور جديدة (اختياري)</label>
+      <input type="password" name="password" class="form-control" minlength="6"
+             placeholder="اتركها فاضية لو مش عايز تغيّرها">
+    </div>
+    <div class="col-6 col-md-3 d-flex align-items-end">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="is_active" id="active" {% if user.is_active %}checked{% endif %}>
+        <label class="form-check-label" for="active">الحساب مفعّل</label>
+      </div>
+    </div>
+    <div class="col-6 col-md-3 d-flex align-items-end">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="is_priority" id="priority" {% if user.is_priority %}checked{% endif %}>
+        <label class="form-check-label" for="priority">أولوية في الطابور</label>
+      </div>
+    </div>
+    <div class="col-12 mt-2">
+      <button class="btn btn-primary">حفظ التعديلات</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

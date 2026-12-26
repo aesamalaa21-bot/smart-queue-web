@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% macro status_badge(st) -%}
+  {% if st == 'Paid' %}
+    <span class="badge bg-success">مدفوع</span>
+  {% elif st == 'Pending' %}
+    <span class="badge bg-warning text-dark">قيد الانتظار</span>
+  {% elif st == 'Failed' %}
+    <span class="badge bg-danger">فشل</span>
+  {% else %}
+    <span class="badge bg-secondary">{{ st }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h4 class="mb-0">سجل المدفوعات — {{ office.name }}</h4>
+  <a href="{{ url_for('employee_dashboard') }}" class="btn btn-outline-secondary btn-sm">رجوع للطابور</a>
+</div>
+
+<div class="row g-2 g-md-3 mb-3">
+  <div class="col-6 col-md-3">
+    <div class="card p-3 h-100">
+      <small class="text-muted">المحصّل اليوم</small>
+      <h5 class="mb-0">{{ collected_today|money }} <small class="text-muted fs-6">ج.م</small></h5>
+      <small class="text-muted" dir="ltr">{{ today }}</small>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card p-3 h-100">
+      <small class="text-muted">المحصّل الإجمالي</small>
+      <h5 class="mb-0">{{ collected_total|money }} <small class="text-muted fs-6">ج.م</small></h5>
+      <small class="text-muted">{{ paid_count }} عملية مكتملة</small>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card p-3 h-100">
+      <small class="text-muted">المحصّل في الفترة المعروضة</small>
+      <h5 class="mb-0 text-success">{{ period_total|money }} <small class="text-muted fs-6">ج.م</small></h5>
+      <small class="text-muted">{{ rows|length }} عملية</small>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card p-3 h-100">
+      <small class="text-muted">أعلى نوع رسوم</small>
+      <h6 class="mb-0">{% if by_fee %}{{ by_fee[0].fee_type }}{% else %}—{% endif %}</h6>
+      <small class="text-muted">{% if by_fee %}{{ by_fee[0].total|money }} ج.م{% else %}مفيش بيانات{% endif %}</small>
+    </div>
+  </div>
+</div>
+
+<div class="card p-3 mb-3">
+  <form class="row g-2 align-items-end" method="GET">
+    <div class="col-12 col-md-4">
+      <label class="form-label small mb-1">بحث</label>
+      <input type="text" name="q" value="{{ q }}" class="form-control"
+             placeholder="رقم الإيصال أو اسم الطالب أو الرقم الجامعي">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small mb-1">من تاريخ</label>
+      <input type="date" name="from" value="{{ date_from }}" class="form-control">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small mb-1">إلى تاريخ</label>
+      <input type="date" name="to" value="{{ date_to }}" class="form-control">
+    </div>
+    <div class="col-6 col-md-2">
+      <button class="btn btn-primary w-100">تطبيق الفلتر</button>
+    </div>
+    <div class="col-6 col-md-2">
+      <a class="btn btn-outline-success w-100"
+         href="{{ url_for('treasury_export', q=q, **{'from': date_from, 'to': date_to}) }}">تصدير CSV</a>
+    </div>
+    {% if q or date_from or date_to %}
+    <div class="col-12">
+      <a href="{{ url_for('treasury_payments') }}" class="small">مسح الفلتر</a>
+    </div>
+    {% endif %}
+  </form>
+</div>
+
+{% if by_fee %}
+<div class="card p-3 mb-3">
+  <h6 class="mb-2">الإجماليات لكل نوع رسوم ({{ 'في الفترة المعروضة' if (date_from or date_to or q) else 'كل الفترات' }})</h6>
+  <div class="row g-2">
+    {% for f in by_fee %}
+    <div class="col-12 col-md-6 col-lg-4">
+      <div class="border rounded-3 p-2 d-flex justify-content-between align-items-center gap-2">
+        <span class="small">{{ f.fee_type }} <span class="text-muted">({{ f.cnt }})</span></span>
+        <strong class="text-nowrap">{{ f.total|money }} ج.م</strong>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card p-3">
+  {# موبايل: كروت، لأن الجدول بعرضه الكامل بيقطع المبلغ والحالة والتاريخ #}
+  <div class="d-md-none">
+    {% for p in rows %}
+    <div class="border rounded-3 p-3 mb-2">
+      <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+        <code>{{ p.receipt_code }}</code>
+        {{ status_badge(p.status) }}
+      </div>
+      <div class="fw-semibold">{{ p.student_name or '—' }}</div>
+      <div class="small text-muted">{{ p.student_university_id or '—' }} · {{ p.fee_type }}</div>
+      <div class="d-flex justify-content-between align-items-center mt-2">
+        <span class="fw-bold">{{ p.amount|money }} ج.م</span>
+        <small class="text-muted" dir="ltr">{{ p.created_at }}</small>
+      </div>
+    </div>
+    {% else %}
+    <p class="text-center text-muted py-3 mb-0">
+      {% if q or date_from or date_to %}مفيش مدفوعات مطابقة للفلتر الحالي.{% else %}لا توجد مدفوعات مسجلة بعد.{% endif %}
+    </p>
+    {% endfor %}
+  </div>
+
+  {# ديسكتوب: الجدول الكامل #}
+  <div class="table-responsive d-none d-md-block">
+  <table class="table table-sm table-hover align-middle">
+    <thead>
+      <tr>
+        <th>الإيصال</th><th>الطالب</th><th>الرقم الجامعي</th><th>نوع الرسوم</th>
+        <th>المبلغ</th><th>الحالة</th><th>التاريخ والوقت</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in rows %}
+      <tr>
+        <td><code>{{ p.receipt_code }}</code></td>
+        <td>{{ p.student_name or '—' }}</td>
+        <td>{{ p.student_university_id or '—' }}</td>
+        <td>{{ p.fee_type }}</td>
+        <td class="text-nowrap">{{ p.amount|money }} ج.م</td>
+        <td>{{ status_badge(p.status) }}</td>
+        <td class="text-nowrap" dir="ltr">{{ p.created_at }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="7" class="text-center text-muted py-3">
+          {% if q or date_from or date_to %}مفيش مدفوعات مطابقة للفلتر الحالي.{% else %}لا توجد مدفوعات مسجلة بعد.{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

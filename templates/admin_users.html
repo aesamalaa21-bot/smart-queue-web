@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0">إدارة المستخدمين</h4>
+  <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary btn-sm">رجوع للوحة الإدارة</a>
+</div>
+
+{# ---------------- إضافة مستخدم ---------------- #}
+<div class="card p-3 mb-3">
+  <h6 class="mb-3">إضافة مستخدم جديد</h6>
+  <form method="POST" action="{{ url_for('admin_user_add') }}" class="row g-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">الدور</label>
+      <select name="role" class="form-select" required>
+        {% for r in roles %}<option value="{{ r }}">{{ role_ar(r) }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">الاسم بالكامل</label>
+      <input type="text" name="name" class="form-control" required minlength="3">
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">البريد الإلكتروني</label>
+      <input type="email" name="email" class="form-control" required>
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">الكود / الرقم الجامعي</label>
+      <input type="text" name="university_id" class="form-control" placeholder="اختياري">
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">الموبايل</label>
+      <input type="tel" name="phone" class="form-control" placeholder="01xxxxxxxxx" pattern="01[0125][0-9]{8}" maxlength="11">
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">كلمة المرور</label>
+      <input type="password" name="password" class="form-control" required minlength="6">
+    </div>
+    <div class="col-12 col-sm-6 col-md-3">
+      <label class="form-label small mb-1">المكتب (للموظف)</label>
+      <select name="office_id" class="form-select">
+        <option value="">—</option>
+        {% for o in offices %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-3 d-flex align-items-end">
+      <button class="btn btn-primary w-100">إضافة المستخدم</button>
+    </div>
+  </form>
+</div>
+
+{# ---------------- فلتر + قائمة ---------------- #}
+<div class="card p-3">
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <a href="{{ url_for('admin_users', q=q) }}" class="btn btn-sm {{ 'btn-primary' if not role else 'btn-outline-primary' }}">الكل</a>
+    {% for r in roles %}
+    <a href="{{ url_for('admin_users', role=r, q=q) }}" class="btn btn-sm {{ 'btn-primary' if role == r else 'btn-outline-primary' }}">
+      {{ role_ar(r) }} <span class="badge bg-light text-dark">{{ counts.get(r, 0) }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  <form class="d-flex flex-wrap gap-2 mb-3" method="GET">
+    {% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+    <input type="text" name="q" value="{{ q }}" class="form-control flex-grow-1"
+           placeholder="ابحث بالاسم أو البريد أو الكود">
+    <button class="btn btn-secondary">بحث</button>
+  </form>
+
+  {% for u in users %}
+  <div class="border rounded-3 p-2 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <div class="fw-semibold">
+        {{ u.name }}
+        <span class="badge bg-primary">{{ role_ar(u.role) }}</span>
+        {% if not u.is_active %}<span class="badge bg-secondary">موقوف</span>{% endif %}
+        {% if u.is_priority %}<span class="badge bg-info text-dark">أولوية</span>{% endif %}
+      </div>
+      <div class="small text-muted">
+        <span dir="ltr">{{ u.email }}</span>
+        {% if u.university_id %}· {{ u.university_id }}{% endif %}
+        {% if u.office_name %}· {{ u.office_name }}{% endif %}
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('admin_user_edit', user_id=u.id) }}" class="btn btn-sm btn-outline-primary">تعديل</a>
+      <form method="POST" action="{{ url_for('admin_user_toggle', user_id=u.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm {{ 'btn-outline-danger' if u.is_active else 'btn-outline-success' }}">
+          {{ 'تعطيل' if u.is_active else 'تفعيل' }}
+        </button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <p class="text-muted text-center py-3 mb-0">مفيش مستخدمين مطابقين للفلتر.</p>
+  {% endfor %}
+</div>
+{% endblock %}

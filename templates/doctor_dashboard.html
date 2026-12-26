@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0">إدارة مواعيدي (دكتور / معيد)</h4>
+  <span class="small text-muted">إجمالي المواعيد: {{ slots|length }}</span>
+</div>
+
+<div class="card p-3 mb-3">
+  <h6 class="mb-3">إضافة موعد جديد</h6>
+  <form method="POST" class="row g-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="col-12 col-md-3"><input type="date" name="slot_date" class="form-control" required min="{{ today_str }}"></div>
+    <div class="col-6 col-md-3"><input type="time" name="start_time" class="form-control" required></div>
+    <div class="col-6 col-md-3"><input type="time" name="end_time" class="form-control" required></div>
+    <div class="col-12 col-md-3"><button class="btn btn-primary w-100">إضافة موعد</button></div>
+  </form>
+</div>
+
+{% for g in grouped %}
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <h6 class="mb-0">{{ g.date }} — {{ g.day_ar }}</h6>
+    <span class="small text-muted">{{ g.available }} متاح · {{ g.booked }} محجوز</span>
+  </div>
+
+  {# موبايل: صف مضغوط لكل ميعاد، عشان عمود الإجراء ميتقطعش والصفحة متبقاش طويلة أوي #}
+  <div class="d-md-none">
+    {% for s in g.slots %}
+    <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-1">
+      <span class="small text-nowrap" dir="ltr">{{ s.start_time }} - {{ s.end_time }}</span>
+      <span class="small text-truncate {{ 'text-success' if s.status == 'Available' else 'text-muted' }}">
+        {{ status_ar(s.status) }}{% if s.student_name %} · {{ s.student_name }}{% endif %}
+      </span>
+      {% if s.status == 'Available' %}
+      <form method="POST" action="{{ url_for('delete_slot', slot_id=s.id) }}" onsubmit="return confirm('متأكد من حذف الموعد؟');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger py-0 px-2">حذف</button>
+      </form>
+      {% else %}
+      <span style="width:44px"></span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {# ديسكتوب: جدول لكل يوم #}
+  <div class="table-responsive d-none d-md-block">
+  <table class="table table-sm table-striped align-middle mb-0">
+    <thead><tr><th>من</th><th>إلى</th><th>الحالة</th><th>الطالب</th><th>إجراء</th></tr></thead>
+    <tbody>
+      {% for s in g.slots %}
+      <tr>
+        <td dir="ltr">{{ s.start_time }}</td><td dir="ltr">{{ s.end_time }}</td>
+        <td>{{ status_ar(s.status) }}</td><td>{{ s.student_name or '-' }}</td>
+        <td>
+          {% if s.status == 'Available' %}
+          <form method="POST" action="{{ url_for('delete_slot', slot_id=s.id) }}" onsubmit="return confirm('متأكد من حذف الموعد؟');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-sm btn-danger">حذف</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+<div class="card p-3"><p class="text-muted mb-0">لا توجد مواعيد مضافة. أضف موعداً من الفورم فوق.</p></div>
+{% endfor %}
+{% endblock %}
